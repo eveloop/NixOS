@@ -1,5 +1,4 @@
-{ profiles }:
-{ pkgs, lib, ... }:
+{ pkgs, ... }:
 {
   users.users.peach = {
     isNormalUser = true;
@@ -14,7 +13,7 @@
   };
 
   home-manager.users.peach = { config, ... }: {
-    imports = map (profile: ../home/profiles/${profile}.nix) profiles;
+    imports = [ ../home/profiles/full.nix ];
 
     home = {
       username = "peach";

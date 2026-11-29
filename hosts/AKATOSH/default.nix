@@ -3,6 +3,7 @@
   imports = [
     ./hardware-configuration.nix
     ./wifi.nix
+    ../../users/peach.nix
   ];
 
   boot = {

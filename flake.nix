@@ -12,112 +12,131 @@
       url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    flake-parts = {
+      url = "github:hercules-ci/flake-parts";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    git-hooks = {
+      url = "github:cachix/git-hooks.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
     {
-      self,
+      flake-parts,
       nixpkgs,
-      sops-nix,
-      nix-flatpak,
-      home-manager,
       ...
     }@inputs:
     let
       hosts = {
-        AKATOSH = {
-          system = "x86_64-linux";
-          users.peach = [ "full" ];
-        };
+        AKATOSH.system = "x86_64-linux";
       };
 
       mkHost =
         hostName:
-        { system, users }:
+        { system }:
         nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit inputs; };
           modules = [
             ./configuration.nix
             ./hosts/${hostName}
-            sops-nix.nixosModules.sops
-            nix-flatpak.nixosModules.nix-flatpak
-            home-manager.nixosModules.home-manager
+            inputs.sops-nix.nixosModules.sops
+            inputs.nix-flatpak.nixosModules.nix-flatpak
+            inputs.home-manager.nixosModules.home-manager
             {
               home-manager = {
                 useGlobalPkgs = true;
                 useUserPackages = true;
                 backupFileExtension = "hm-bak";
-                extraSpecialArgs = { inherit inputs; };
                 sharedModules = [
-                  sops-nix.homeManagerModules.sops
-                  nix-flatpak.homeManagerModules.nix-flatpak
+                  inputs.sops-nix.homeManagerModules.sops
+                  inputs.nix-flatpak.homeManagerModules.nix-flatpak
                 ];
               };
             }
-          ]
-          ++ (nixpkgs.lib.mapAttrsToList (
-            user: profiles: import ./users/${user}.nix { inherit profiles; }
-          ) users);
-        };
-
-      supportedSystems = nixpkgs.lib.unique (map (host: host.system) (builtins.attrValues hosts));
-      pkgsFor = system: nixpkgs.legacyPackages.${system};
-
-      lintChecks =
-        system:
-        let
-          pkgs = pkgsFor system;
-        in
-        {
-          formatting = pkgs.runCommand "check-formatting" { nativeBuildInputs = [ pkgs.nixfmt-tree ]; } ''
-            cp -r ${self} src && chmod -R u+w src && cd src
-            treefmt --fail-on-change --no-cache
-            touch $out
-          '';
-          statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
-            cp -r ${self} src && chmod -R u+w src && cd src
-            statix check -i "hosts/*/hardware-configuration.nix" .
-            touch $out
-          '';
-          deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
-            cp -r ${self} src && chmod -R u+w src && cd src
-            deadnix --fail --exclude "*/hardware-configuration.nix" .
-            touch $out
-          '';
+          ];
         };
     in
-    {
-      nixosConfigurations = nixpkgs.lib.mapAttrs mkHost hosts;
+    flake-parts.lib.mkFlake { inherit inputs; } {
+      systems = nixpkgs.lib.unique (nixpkgs.lib.catAttrs "system" (nixpkgs.lib.attrValues hosts));
 
-      checks = nixpkgs.lib.foldl' nixpkgs.lib.recursiveUpdate { } (
-        map (hostName: {
-          ${hosts.${hostName}.system}."host-${hostName}" =
-            self.nixosConfigurations.${hostName}.config.system.build.toplevel;
-        }) (builtins.attrNames hosts)
-        ++ map (system: { ${system} = lintChecks system; }) supportedSystems
-      );
+      imports = [
+        inputs.git-hooks.flakeModule
+        inputs.treefmt-nix.flakeModule
+      ];
 
-      formatter = nixpkgs.lib.genAttrs supportedSystems (system: (pkgsFor system).nixfmt-tree);
+      flake.nixosConfigurations = nixpkgs.lib.mapAttrs mkHost hosts;
 
-      devShells = nixpkgs.lib.genAttrs supportedSystems (
-        system:
+      perSystem =
+        {
+          config,
+          pkgs,
+          system,
+          ...
+        }:
         let
-          pkgs = pkgsFor system;
+          hostChecks = nixpkgs.lib.mapAttrs' (
+            hostName: _:
+            nixpkgs.lib.nameValuePair "host-${hostName}"
+              inputs.self.nixosConfigurations.${hostName}.config.system.build.toplevel
+          ) (nixpkgs.lib.filterAttrs (_: host: host.system == system) hosts);
         in
         {
-          default = pkgs.mkShellNoCC {
-            packages = [
+          checks = hostChecks // {
+            # Every file in secrets/ must be sops-encrypted (no keys needed).
+            sops-metadata = pkgs.runCommand "check-sops-secrets" { nativeBuildInputs = [ pkgs.sops ]; } ''
+              set -eu
+              status=0
+              for f in ${inputs.self}/secrets/*; do
+                sopsStatus=$(sops filestatus "$f") || status=1
+                echo "$f: $sopsStatus"
+                echo "$sopsStatus" | grep -q '"encrypted":true' || {
+                  echo "ERROR: $f is not a sops-encrypted file"
+                  status=1
+                }
+              done
+              test "$status" -eq 0
+              touch $out
+            '';
+          };
+
+          formatter = config.treefmt.build.wrapper;
+
+          treefmt.config = {
+            projectRootFile = "flake.nix";
+            programs.nixfmt.enable = true;
+          };
+
+          pre-commit.settings = {
+            enabledPackages = [
+              pkgs.nil
               pkgs.sops
               pkgs.age
               pkgs.ssh-to-age
-              pkgs.statix
-              pkgs.deadnix
-              pkgs.nixfmt-tree
-              pkgs.nil
             ];
+            hooks = {
+              treefmt.enable = true;
+              statix = {
+                enable = true;
+                settings.ignore = [ "hosts/*/hardware-configuration.nix" ];
+              };
+              deadnix = {
+                enable = true;
+                excludes = [ ".*hardware-configuration\\.nix" ];
+              };
+              typos = {
+                enable = true;
+                excludes = [ "secrets/" ];
+              };
+            };
           };
-        }
-      );
+
+          devShells.default = config.pre-commit.devShell;
+        };
     };
 }
