@@ -3,6 +3,7 @@
 
 {
   home.packages = [
+    pkgs.handy
     pkgs.librewolf
     pkgs.pinta
     pkgs.planify
