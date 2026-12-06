@@ -4,18 +4,72 @@
   ...
 }:
 let
+  plannotatorVersion = "0.29.17";
+  plannotatorAssets = {
+    "x86_64-linux" = {
+      asset = "linux-x64";
+      hash = "sha256-ioJfytqitjMM1nuEGmun836zvRxMG1ePrxbKKLET1rs=";
+    };
+    "aarch64-linux" = {
+      asset = "linux-arm64";
+      hash = "sha256-fFoQY5fDExKYf4UjQmW3l19X0Z58SGM/rrkOJ1WVKX4=";
+    };
+  };
+  plannotatorAsset =
+    plannotatorAssets.${pkgs.stdenv.hostPlatform.system}
+      or (throw "plannotator: no pinned asset/hash for ${pkgs.stdenv.hostPlatform.system}");
+  plannotator = pkgs.stdenvNoCC.mkDerivation {
+    pname = "plannotator";
+    version = plannotatorVersion;
+    src = pkgs.fetchurl {
+      url = "https://github.com/backnotprop/plannotator/releases/download/v${plannotatorVersion}/plannotator-${plannotatorAsset.asset}";
+      inherit (plannotatorAsset) hash;
+    };
+    dontUnpack = true;
+    dontStrip = true;
+    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+    buildInputs = [ pkgs.glibc ];
+    installPhase = ''
+      mkdir -p $out/bin
+      cp $src $out/bin/plannotator
+      chmod +x $out/bin/plannotator
+    '';
+  };
+
+  projectmem = pkgs.python3Packages.buildPythonPackage rec {
+    pname = "projectmem";
+    version = "0.3.7";
+    format = "wheel";
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/bd/0c/e7e78c360bc82a622128a7812dc7eeff0909bdd3f84b9a2d2a365e568a40/projectmem-0.3.7-py3-none-any.whl";
+      hash = "sha256-DezUWVswHZ/um3mknAFRQ7VO1Thr9Ll3LKWA0DsB0ls=";
+    };
+    propagatedBuildInputs = with pkgs.python3Packages; [
+      mcp
+      typer
+      watchdog
+    ];
+    doCheck = false;
+    pythonImportsCheck = [ "projectmem" ];
+    meta = with pkgs.lib; {
+      homepage = "https://projectmem.dev";
+      license = licenses.mit;
+      mainProgram = "pjm";
+    };
+  };
+
   wayfinderSrc = pkgs.fetchFromGitHub {
     owner = "mattpocock";
     repo = "skills";
-    rev = "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d";
-    hash = "sha256-3vhd77xfZjKUYJsIwPFevIZPUAzUgZXr0RYj5NQrBwk=";
+    rev = "1f8d61cb8488f474a657391d7d7bdb78a36642d7";
+    hash = "sha256-8d1HbbAKN5CIq2dzSpKOCoar/HFWhslqxN1TfFJx8TE=";
   };
 
   simpleEnglishSrc = pkgs.fetchFromGitHub {
     owner = "AminBlg";
     repo = "SimpleEnglish";
-    rev = "a6fcb4fde098b33617cc1578d151ebf58774b883";
-    hash = "sha256-p1ffLp/3Yg1yBfCikBwua3ieVBCNyZfTZH6GBAxNREA=";
+    rev = "300432a9e4c473229a7049ab61b8ca2522d9214c";
+    hash = "sha256-/2IZGQg5RaXsbB2a+anFlD6lLFIOuBzJxXCZVDNhW8I=";
   };
 
   skills = [
@@ -30,10 +84,6 @@ let
     {
       name = "grilling";
       source = "${wayfinderSrc}/skills/productivity/grilling";
-    }
-    {
-      name = "ask-matt";
-      source = "${wayfinderSrc}/skills/engineering/ask-matt";
     }
     {
       name = "domain-modeling";
@@ -60,10 +110,6 @@ let
       source = "${wayfinderSrc}/skills/engineering/setup-matt-pocock-skills";
     }
     {
-      name = "grill-me";
-      source = "${wayfinderSrc}/skills/productivity/grill-me";
-    }
-    {
       name = "grill-with-docs";
       source = "${wayfinderSrc}/skills/engineering/grill-with-docs";
     }
@@ -72,14 +118,9 @@ let
       source = "${wayfinderSrc}/skills/productivity/wait-what";
     }
     {
-      name = "teach";
-      source = "${wayfinderSrc}/skills/productivity/teach";
-    }
-    {
       name = "tdd";
       source = "${wayfinderSrc}/skills/engineering/tdd";
     }
-    # Planning → implementation seam: collapse a map/spec into buildable work
     {
       name = "to-spec";
       source = "${wayfinderSrc}/skills/engineering/to-spec";
@@ -124,13 +165,10 @@ let
       name = "wizard";
       source = "${wayfinderSrc}/skills/engineering/wizard";
     }
-    # Standalone: hand-off questions to someone else when the blocker
-    # is outside your head or codebase (referenced by ask-matt).
     {
       name = "to-questionnaire";
       source = "${wayfinderSrc}/skills/productivity/to-questionnaire";
     }
-    # Reference for writing documents agents consume (skills, AGENTS.md).
     {
       name = "writing-for-agents";
       source = "${wayfinderSrc}/skills/productivity/writing-for-agents";
@@ -139,10 +177,21 @@ let
 in
 {
   home.packages = [
+    plannotator
+    projectmem
+    pkgs.codegraph
+    pkgs.context-mode
     pkgs.herdr
     pkgs.opencode
     pkgs.opencode-desktop
   ];
+
+  home.sessionVariables = {
+    NO_ANON_PING = "1";
+    PLANNOTATOR_UPDATE_CHECK = "0";
+    PLANNOTATOR_SHARE = "disabled";
+    PLANNOTATOR_JINA = "0";
+  };
 
   home.file = lib.listToAttrs (
     map (s: {
@@ -156,6 +205,25 @@ in
 
   xdg.configFile."opencode/opencode.json".text = builtins.toJSON {
     "$schema" = "https://opencode.ai/config.json";
+    plugin = [
+      "context-mode@1.0.143"
+    ];
+    mcp = {
+      codegraph = {
+        type = "local";
+        command = [
+          "codegraph"
+          "serve"
+          "--mcp"
+        ];
+        enabled = true;
+      };
+      projectmem = {
+        type = "local";
+        command = [ "${projectmem}/bin/pjm-mcp" ];
+        enabled = true;
+      };
+    };
     lsp = {
       nix = {
         command = [ "nil" ];
