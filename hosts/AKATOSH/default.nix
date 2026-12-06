@@ -57,6 +57,10 @@
     amdgpu.overdrive.enable = true;
   };
 
+  environment.plasma6.excludePackages = [
+    pkgs.kdePackages.baloo
+  ];
+
   i18n.defaultLocale = "en_US.UTF-8";
 
   networking = {
@@ -108,6 +112,13 @@
 
     jellyfin = {
       enable = true;
+    };
+
+    mullvad-vpn = {
+      enable = true;
+      gui.enable = true;
+      enableExcludeWrapper = false;
+      enableEarlyBootBlocking = true;
     };
 
     openssh = {
