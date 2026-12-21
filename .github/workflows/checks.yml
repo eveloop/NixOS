@@ -15,17 +15,26 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [treefmt, statix, deadnix, typos]
     steps:
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # v14
-      - uses: DeterminateSystems/flake-checker-action@786422608c7bded2bbc9741ad9f91356842bf520
+      # v32.1.0
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
-      - name: treefmt, statix, deadnix, typos, sops
-        run: >-
-          nix --extra-experimental-features 'nix-command flakes'
-          build -L
-          .#checks.x86_64-linux.pre-commit
-          .#checks.x86_64-linux.sops-metadata
+      - run: nix develop -c prek run ${{ matrix.tool }} --all-files
+
+  sops:
+    runs-on: ubuntu-latest
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # v32.1.0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
+      - run: nix build -L .#checks.x86_64-linux.sops-metadata
