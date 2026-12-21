@@ -118,6 +118,10 @@
               pkgs.sops
               pkgs.age
               pkgs.ssh-to-age
+              pkgs.statix
+              pkgs.deadnix
+              pkgs.typos
+              config.treefmt.build.wrapper
             ];
             hooks = {
               treefmt.enable = true;
