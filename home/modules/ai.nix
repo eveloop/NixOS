@@ -176,32 +176,34 @@ let
   ];
 in
 {
-  home.packages = [
-    plannotator
-    projectmem
-    pkgs.codegraph
-    pkgs.context-mode
-    pkgs.herdr
-    pkgs.opencode
-    pkgs.opencode-desktop
-  ];
+  home = {
+    packages = [
+      plannotator
+      projectmem
+      pkgs.codegraph
+      pkgs.context-mode
+      pkgs.herdr
+      pkgs.opencode
+      pkgs.opencode-desktop
+    ];
 
-  home.sessionVariables = {
-    NO_ANON_PING = "1";
-    PLANNOTATOR_UPDATE_CHECK = "0";
-    PLANNOTATOR_SHARE = "disabled";
-    PLANNOTATOR_JINA = "0";
+    sessionVariables = {
+      NO_ANON_PING = "1";
+      PLANNOTATOR_UPDATE_CHECK = "0";
+      PLANNOTATOR_SHARE = "disabled";
+      PLANNOTATOR_JINA = "0";
+    };
+
+    file = lib.listToAttrs (
+      map (s: {
+        name = ".agents/skills/${s.name}";
+        value = {
+          inherit (s) source;
+          recursive = true;
+        };
+      }) skills
+    );
   };
-
-  home.file = lib.listToAttrs (
-    map (s: {
-      name = ".agents/skills/${s.name}";
-      value = {
-        inherit (s) source;
-        recursive = true;
-      };
-    }) skills
-  );
 
   xdg.configFile."opencode/opencode.json".text = builtins.toJSON {
     "$schema" = "https://opencode.ai/config.json";
