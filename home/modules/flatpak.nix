@@ -1,12 +1,14 @@
 _: {
   services.flatpak = {
     update = {
-      onActivation = false;
+      onActivation = true;
       auto = {
         enable = true;
         onCalendar = "weekly";
       };
     };
+
+    uninstallUnused = true;
 
     packages = [
       "com.bitwarden.desktop"
