@@ -24,7 +24,7 @@ jobs:
       # v14
       - uses: DeterminateSystems/flake-checker-action@786422608c7bded2bbc9741ad9f91356842bf520
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
         with:
           extra_nix_config: |
             keep-outputs = true
