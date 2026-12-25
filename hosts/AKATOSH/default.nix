@@ -75,6 +75,7 @@
     };
     firewall = {
       enable = true;
+      trustedInterfaces = [ "tailscale0" ];
       interfaces."wlp4s0" = {
         allowedTCPPorts = [
           8096 # Jellyfin
@@ -119,6 +120,10 @@
       gui.enable = true;
       enableExcludeWrapper = false;
       enableEarlyBootBlocking = true;
+    };
+
+    tailscale = {
+      enable = true;
     };
 
     openssh = {
